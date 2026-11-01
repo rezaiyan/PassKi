@@ -17,7 +17,12 @@
 - [x] 2.4 Write the "Threading and cancellation" KDoc section on `Passkeys` and `PasskeySignals` (main-safe, caller context, cancellation vs `Cancelled`, one modal at a time); verify Dokka renders it
 - [x] 2.5 Add the contract to the docs: one README line and a section in `docs/platforms.md` (moved into `docs/usage.md` by `add-developer-docs-pack` if that lands first), including the Android provider caveat; verify `python3 ci/check-docs-links.py` and `python3 ci/doc-snippets.py` pass
 
-- [ ] 2.6 On the iOS simulator and the Android emulator, run the sample: start a sign-in and leave the screen while the sheet shows (the call ends without a result, and the next sign-in works), and tap Create twice quickly (the second tap gets `Interrupted`, which the sample doesn't show as an error); verify on both
+- [x] 2.6 On the iOS simulator and the Android emulator, run the sample: start a sign-in and leave the screen while the sheet shows (the call ends without a result, and the next sign-in works), and tap Create twice quickly (the second tap gets `Interrupted`, which the sample doesn't show as an error); verify on both
+  - Done 2026-11-01 on an iOS 26.3.1 simulator and an Android 16 emulator; see `docs/verified-on.md`. Neither case
+    can be reached by tapping: the sheet is modal, and the sample's Create button turns busy before a second tap
+    lands. The sample's autorun gained two steps instead: "Sign in, withdrawn" cancels the caller while the sheet
+    shows, and "Register twice" starts a second `register` while the first is pending. The sample now logs
+    `Cancelled` and `Interrupted` as notices (`PasskeyError.isUserCancellation`), not failures.
 
 ## 3. Open and closed types
 

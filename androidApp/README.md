@@ -15,4 +15,5 @@ server origins.
 with it. Your app needs its own keystore; `./gradlew passkiFingerprints` prints its fingerprint.
 
 Unattended smoke run: `adb shell am start -n com.alirezaiyan.passki/.MainActivity --ez passkiAutorun true`
+(its "Sign in, withdrawn" and "Register twice" steps open a sheet and close it themselves)
 and read `adb logcat -s System.out` (`PASSKI_DEMO` lines).

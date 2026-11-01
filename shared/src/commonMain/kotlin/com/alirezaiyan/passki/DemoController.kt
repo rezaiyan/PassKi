@@ -8,10 +8,17 @@ import com.alirezaiyan.passki.demo.DemoVerdict
 import com.alirezaiyan.passki.demo.PasskiDemoServer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Fixed PRF salt: the same passkey must return the same output for it on every run. */
 private val PRF_SALT = "passki-demo-prf-salt-v1".encodeToByteArray()
+
+/** How long the autorun's sheet steps give a system sheet to appear (or close) before acting on it. */
+private const val SHEET_WAIT = 3_000L
 
 /** How one step ended, read from its log entry (✗ wins over ✓; neither means a plain notice). */
 enum class Outcome { Running, Ok, Failed, Info }
@@ -283,6 +290,41 @@ class DemoController(
     }
 
     /**
+     * Leaving a screen while its sign-in sheet shows: the caller is cancelled, the sheet closes, no result arrives
+     * later, and the next request isn't refused as [PasskeyError.Interrupted].
+     */
+    private suspend fun withdrawnSignIn(): String = coroutineScope {
+        var late: PasskeyResult<PasskeyAssertion>? = null
+        val call = launch { late = passkeys.signIn(rp.authenticationOptions()) }
+        delay(SHEET_WAIT)
+        if (call.isCompleted) return@coroutineScope "Sign in, withdrawn: ended before it could be withdrawn ($late)"
+        call.cancelAndJoin()
+        delay(SHEET_WAIT)
+        if (late != null) return@coroutineScope "Sign in, withdrawn ✗ a result arrived after cancelling: $late"
+        val next = async { passkeys.signIn(rp.authenticationOptions()) }
+        delay(SHEET_WAIT)
+        val refused = next.isCompleted && (next.await() as? PasskeyResult.Failure)?.error == PasskeyError.Interrupted
+        next.cancelAndJoin()
+        if (refused) "Sign in, withdrawn ✗ the next sign-in was refused as Interrupted"
+        else "Sign in, withdrawn ✓ no late result; the next sign-in opened"
+    }
+
+    /** A double tap: the second `register` while the first one's sheet shows fails at once with Interrupted. */
+    private suspend fun registerTwice(): String = coroutineScope {
+        val first = async { passkeys.register(rp.registrationOptions("autorun-twice")) }
+        delay(SHEET_WAIT)
+        if (first.isCompleted) return@coroutineScope "Register twice: the first call ended before the second (${first.await()})"
+        val second = passkeys.register(rp.registrationOptions("autorun-twice"))
+        val firstPending = !first.isCompleted
+        first.cancelAndJoin()
+        val error = (second as? PasskeyResult.Failure)?.error
+        when {
+            error == PasskeyError.Interrupted && firstPending -> "Register twice ✓ second call: ${failureLog("Register", error)}"
+            else -> "Register twice ✗ second call: $second, first still pending: $firstPending"
+        }
+    }
+
+    /**
      * Unattended smoke run (simulator/CI): steps that never show UI first, then the ones that may open a system
      * sheet (these wait for a tap).
      */
@@ -307,6 +349,9 @@ class DemoController(
         }
         // Conditional create never shows UI: either succeeds silently or is declined.
         step("Upgrade") { verifyRegistration("Upgrade", passkeys.upgrade(rp.registrationOptions("autorun-upgrade"))) }
+        // These two open a sheet and close it themselves.
+        step("Sign in, withdrawn") { withdrawnSignIn() }
+        step("Register twice") { registerTwice() }
         println("PASSKI_DEMO Interactive steps follow: a system passkey sheet may now be visible")
         step("Sign in (device only)") { deviceOnlySignIn() }
         step("Register") { register() }
@@ -324,8 +369,12 @@ class DemoController(
     }
 }
 
-/** One log entry per failure: the error type and message, then the fix hint on its own line when there is one. */
+/**
+ * One log entry per failure: the error type and message, then the fix hint on its own line when there is one.
+ * A closed or interrupted sheet ([PasskeyError.isUserCancellation]) is logged as a notice, not a failure.
+ */
 internal fun failureLog(label: String, error: PasskeyError): String =
+    if (error.isUserCancellation) "$label: [${error::class.simpleName}] ${error.message}" else
     "$label ✗ [${error::class.simpleName}${error.checkId?.let { " $it" }.orEmpty()}] ${error.message}" +
         error.fixHint?.let { "\nfix: $it" }.orEmpty() +
         error.docsUrl?.let { "\ndocs: $it" }.orEmpty()

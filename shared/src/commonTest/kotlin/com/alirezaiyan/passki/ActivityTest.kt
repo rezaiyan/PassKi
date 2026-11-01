@@ -8,7 +8,7 @@ class ActivityTest {
     @Test
     fun outcomeFollowsTheLogMarks() {
         assertEquals(Outcome.Ok, DemoController.outcomeOf("Register ✓ prfEnabled=true"))
-        assertEquals(Outcome.Failed, DemoController.outcomeOf("Sign in ✗ [Cancelled] cancelled"))
+        assertEquals(Outcome.Failed, DemoController.outcomeOf("Sign in ✗ [NoCredentials] none"))
         // Passed on the device but rejected by the server is a failure.
         assertEquals(Outcome.Failed, DemoController.outcomeOf("Register ✓ on device, ✗ by server: HTTP 400"))
         assertEquals(Outcome.Info, DemoController.outcomeOf("Signal unknown: register or sign in first"))
@@ -28,7 +28,7 @@ class ActivityTest {
         val entry = failureLog("Register", PasskeyError.Misconfigured("App X is not associated with d.com.", "Serve the file.", "IOS-02"))
         assertEquals("IOS-02", Activity(1, "Register", Outcome.Failed, entry).checkId)
 
-        val plain = failureLog("Sign in", PasskeyError.Cancelled)
+        val plain = failureLog("Sign in", PasskeyError.NoCredentials)
         assertNull(Activity(2, "Sign in", Outcome.Failed, plain).checkId)
     }
 

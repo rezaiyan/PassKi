@@ -4,6 +4,20 @@ What was tested on real platforms, and what wasn't. Both runs used the sample ap
 checked every response. One registration and one sign-in response from each run are saved as test data
 (fixtures) in `passki-test`, and the tests check their signatures against the saved public key.
 
+## One sheet at a time and cancellation, 2026-11-01
+
+The sample's autorun (`passkiAutorun`) runs two steps that open a sheet and close it themselves. Both passed on an
+iOS 26.3.1 simulator (iPhone 17 Pro) and an Android 16 emulator (API 36, Play services 26.41.31, no Google account,
+so the sheets offered "another device").
+
+| Step | iOS | Android |
+|---|---|---|
+| Sign-in sheet showing, then the calling coroutine cancelled (what leaving the screen does) | Sheet closed, `signIn withdrawn`, no late result; the next sign-in opened | Same |
+| A second `register` while the first one's sheet shows | Fails at once with `Interrupted`; the first stays pending until withdrawn | Same |
+
+Closing a sheet or an `Interrupted` call now shows as a notice in the sample, not a failure. Tapping
+**Create an account** twice on the simulator starts only one `register`: the button turns busy and the sheet covers it.
+
 ## Android 16 emulator (API 36, Google Password Manager), 2026-10-23
 
 Run on `main` after the Kotlin 2.2 build and the `passki-demo` client, driven step by step on the emulator. Every
