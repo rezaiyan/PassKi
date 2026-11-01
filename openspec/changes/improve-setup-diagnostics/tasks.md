@@ -27,3 +27,9 @@
 ## 5. Integration check
 
 - [ ] 5.1 Run the Android sample against a domain without the app's fingerprint and confirm logcat shows the fingerprint and origin in the AND-03 error
+  - Partly done 2026-11-01 on the `showcase` emulator (API 36, Play services 26.41.31, Google account, no screen lock),
+    with the sample re-signed by a throwaway key that `passki.alirezaiyan.com`'s assetlinks doesn't list:
+    `PasskeyDoctor` failed AND-03 naming that fingerprint and SRV-02 naming its `android:apk-key-hash:` origin. Still
+    open: the ceremony error itself. Without a screen lock, Google Password Manager only offers "Create passkey on
+    another device" and never validates the RP ID, so `register` can't fail with AND-03. Set a screen lock, install
+    the re-signed APK and run `register` again.
