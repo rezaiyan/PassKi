@@ -159,6 +159,11 @@ jobs:
         run: python3 ci/doc-snippets.py
       - name: Consumer app, Kotlin 2.2.21 (iOS simulator and JVM tests)
         run: ./gradlew -p ci/consumers/kmp iosSimulatorArm64Test jvmTest
+      # A strong reference to a class newer than an app's minimum iOS stops the app at launch there.
+      - name: iOS 17+ and 18+ classes are linked weakly
+        run: |
+          nm -m ci/consumers/kmp/build/bin/iosSimulatorArm64/debugTest/test.kexe | grep -E 'OBJC_CLASS.*(PRF|LargeBlob)' |
+            awk '{ print } !/ weak / { strong = 1 } END { exit strong }'
       - name: Consumer app, AGP built-in Kotlin, compileSdk 35, debug and minified (R8) release
         run: ./gradlew -p ci/consumers/android assembleDebug assembleRelease passkiSetup --preview
       - name: Test counts

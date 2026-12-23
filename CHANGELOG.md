@@ -3,6 +3,15 @@
 All notable changes to PassKi. Versions before 1.0 are alphas: the API may still change, but every change is
 listed here.
 
+## Unreleased
+
+### Fixed
+- **iOS: apps no longer crash at launch on iOS 16 and 17.** 0.1.0-alpha02 to alpha05 referenced the iOS 18 `prf` and
+  iOS 17 `largeBlob` classes strongly, so an app that supports an older iOS was stopped by dyld there ("Symbol not
+  found: _OBJC_CLASS_$_ASAuthorizationPublicKeyCredentialPRFAssertionInput") even if it never used those extensions.
+  They are now weak references, in static and dynamic frameworks. If you added `-weak_framework AuthenticationServices`
+  to work around this, you can remove it.
+
 ## 0.1.0-alpha05 (2026-10-26)
 
 **Upgrading from alpha04:** three changes can need code changes, each with a "Migrating from alpha04" note below.

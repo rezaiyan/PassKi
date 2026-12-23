@@ -2,6 +2,11 @@ package com.alirezaiyan.passki.apple
 
 import com.alirezaiyan.passki.PasskeyError
 import com.alirezaiyan.passki.PasskeyException
+import com.alirezaiyan.passki.apple.swift.passki_large_blob_assertion
+import com.alirezaiyan.passki.apple.swift.passki_large_blob_registration
+import com.alirezaiyan.passki.apple.swift.passki_prf_assertion
+import com.alirezaiyan.passki.apple.swift.passki_prf_registration
+import com.alirezaiyan.passki.apple.swift.passki_prf_values
 import com.alirezaiyan.passki.internal.Base64Url
 import com.alirezaiyan.passki.internal.CreationOptionsJson
 import com.alirezaiyan.passki.internal.CredentialDescriptorJson
@@ -9,6 +14,7 @@ import com.alirezaiyan.passki.internal.ExtensionsJson
 import com.alirezaiyan.passki.internal.RequestOptionsJson
 import com.alirezaiyan.passki.internal.WebAuthnOptions
 import com.alirezaiyan.passki.internal.WebAuthnResponses
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.serialization.json.JsonObject
 import platform.AuthenticationServices.ASAuthorizationPlatformPublicKeyCredentialAssertion
 import platform.AuthenticationServices.ASAuthorizationPlatformPublicKeyCredentialAssertionRequest
@@ -18,16 +24,13 @@ import platform.AuthenticationServices.ASAuthorizationPlatformPublicKeyCredentia
 import platform.AuthenticationServices.ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest
 import platform.AuthenticationServices.ASAuthorizationPlatformPublicKeyCredentialRegistrationRequestStyle
 import platform.AuthenticationServices.ASAuthorizationPublicKeyCredentialAttachment
-import platform.AuthenticationServices.ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput
 import platform.AuthenticationServices.ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation
-import platform.AuthenticationServices.ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput
 import platform.AuthenticationServices.ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement
-import platform.AuthenticationServices.ASAuthorizationPublicKeyCredentialPRFAssertionInput
-import platform.AuthenticationServices.ASAuthorizationPublicKeyCredentialPRFAssertionInputValues
 import platform.AuthenticationServices.ASAuthorizationPublicKeyCredentialPRFRegistrationInput
 import platform.AuthenticationServices.ASAuthorizationWebBrowserPlatformPublicKeyCredentialRegistrationRequestProtocol
 
 /** Maps WebAuthn JSON options to AuthenticationServices requests and back. */
+@OptIn(ExperimentalForeignApi::class)
 internal object AppleRequests {
 
     fun registration(
@@ -58,8 +61,8 @@ internal object AppleRequests {
         // Extensions the OS can't handle are omitted silently, as browsers do (PRF: iOS 18, largeBlob: iOS 17).
         ExtensionsJson.prfInput(options.extensions)?.takeIf { iosAtLeast(18) }?.let { request.prf = prfRegistrationInput(it) }
         ExtensionsJson.largeBlobSupport(options.extensions)?.takeIf { iosAtLeast(17) }?.let { support ->
-            request.largeBlob = ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput(
-                supportRequirement = if (support == "required") {
+            request.largeBlob = passki_large_blob_registration(
+                if (support == "required") {
                     ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement.ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirementRequired
                 } else {
                     ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement.ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirementPreferred
@@ -82,19 +85,16 @@ internal object AppleRequests {
                 prf.evalByCredential.forEach { (id, values) -> put(Base64Url.decode(id).toNSData(), values.toApple()) }
             }
             if (prf.eval != null || perCredential.isNotEmpty()) {
-                request.prf = ASAuthorizationPublicKeyCredentialPRFAssertionInput(
-                    inputValues = prf.eval?.toApple(),
-                    perCredentialInputValues = perCredential.takeIf { it.isNotEmpty() },
-                )
+                request.prf = passki_prf_assertion(prf.eval?.toApple(), perCredential.takeIf { it.isNotEmpty() })
             }
         }
         ExtensionsJson.largeBlobAssertion(options.extensions)?.takeIf { iosAtLeast(17) }?.let { largeBlob ->
             request.largeBlob = when (largeBlob) {
-                ExtensionsJson.LargeBlobAssertion.Read -> ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput(
-                    operation = ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation.ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperationRead,
+                ExtensionsJson.LargeBlobAssertion.Read -> passki_large_blob_assertion(
+                    ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation.ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperationRead,
                 )
-                is ExtensionsJson.LargeBlobAssertion.Write -> ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput(
-                    operation = ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation.ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperationWrite,
+                is ExtensionsJson.LargeBlobAssertion.Write -> passki_large_blob_assertion(
+                    ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation.ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperationWrite,
                 ).apply { dataToWrite = largeBlob.blob.toNSData() }
             }
         }
@@ -163,13 +163,9 @@ internal object AppleRequests {
      * Note: the request's `prf` getter does not hand `inputValues` back, so tests check this function instead.
      */
     fun prfRegistrationInput(prf: ExtensionsJson.PrfInput): ASAuthorizationPublicKeyCredentialPRFRegistrationInput =
-        prf.eval?.let { ASAuthorizationPublicKeyCredentialPRFRegistrationInput(inputValues = it.toApple()) }
-            ?: ASAuthorizationPublicKeyCredentialPRFRegistrationInput.checkForSupport()
+        passki_prf_registration(prf.eval?.toApple())
 
-    private fun ExtensionsJson.PrfValues.toApple() = ASAuthorizationPublicKeyCredentialPRFAssertionInputValues(
-        saltInput1 = first.toNSData(),
-        saltInput2 = second?.toNSData(),
-    )
+    private fun ExtensionsJson.PrfValues.toApple() = passki_prf_values(first.toNSData(), second?.toNSData())
 
     private fun attachmentOf(value: ASAuthorizationPublicKeyCredentialAttachment): String =
         if (value == ASAuthorizationPublicKeyCredentialAttachment.ASAuthorizationPublicKeyCredentialAttachmentCrossPlatform) {
