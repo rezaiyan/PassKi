@@ -1,6 +1,44 @@
 package = com.alirezaiyan.passki.apple.swift
+language = Objective-C
 headers = passki_swift.h
 staticLibraries = libPassKiSwift.a
 # The Swift bridge needs the OS Swift runtime (libswift_Concurrency); Xcode apps already search /usr/lib/swift, but
 # plain Kotlin/Native executables (e.g. iOS test binaries) do not unless the linker is told to.
 linkerOpts = -rpath /usr/lib/swift
+---
+// Create the iOS 17+ (largeBlob) and iOS 18+ (prf) request classes here, never with their Kotlin constructors:
+// Kotlin/Native references classes strongly, so dyld would stop the app at launch on an older iOS. Clang references
+// classes newer than its target OS weakly. Call these only behind iosAtLeast(17) / iosAtLeast(18).
+#import <AuthenticationServices/AuthenticationServices.h>
+#pragma clang diagnostic ignored "-Wunguarded-availability-new"
+NS_ASSUME_NONNULL_BEGIN
+
+static ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput *passki_large_blob_registration(
+    ASAuthorizationPublicKeyCredentialLargeBlobSupportRequirement requirement) {
+    return [[ASAuthorizationPublicKeyCredentialLargeBlobRegistrationInput alloc] initWithSupportRequirement:requirement];
+}
+
+static ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput *passki_large_blob_assertion(
+    ASAuthorizationPublicKeyCredentialLargeBlobAssertionOperation operation) {
+    return [[ASAuthorizationPublicKeyCredentialLargeBlobAssertionInput alloc] initWithOperation:operation];
+}
+
+static ASAuthorizationPublicKeyCredentialPRFAssertionInputValues *passki_prf_values(NSData *salt1, NSData *_Nullable salt2) {
+    return [[ASAuthorizationPublicKeyCredentialPRFAssertionInputValues alloc] initWithSaltInput1:salt1 saltInput2:salt2];
+}
+
+/** No values: only check for support. */
+static ASAuthorizationPublicKeyCredentialPRFRegistrationInput *passki_prf_registration(
+    ASAuthorizationPublicKeyCredentialPRFAssertionInputValues *_Nullable values) {
+    return values ? [[ASAuthorizationPublicKeyCredentialPRFRegistrationInput alloc] initWithInputValues:values]
+                  : [ASAuthorizationPublicKeyCredentialPRFRegistrationInput checkForSupport];
+}
+
+static ASAuthorizationPublicKeyCredentialPRFAssertionInput *passki_prf_assertion(
+    ASAuthorizationPublicKeyCredentialPRFAssertionInputValues *_Nullable values,
+    NSDictionary<NSData *, ASAuthorizationPublicKeyCredentialPRFAssertionInputValues *> *_Nullable perCredential) {
+    return [[ASAuthorizationPublicKeyCredentialPRFAssertionInput alloc] initWithInputValues:values
+                                                                   perCredentialInputValues:perCredential];
+}
+
+NS_ASSUME_NONNULL_END
